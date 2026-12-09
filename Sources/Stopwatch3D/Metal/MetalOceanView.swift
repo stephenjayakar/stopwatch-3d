@@ -37,6 +37,9 @@ struct MetalOceanView: NSViewRepresentable {
     func updateNSView(_ nsView: MTKView, context: Context) {
         context.coordinator.renderer?.isRunning = isRunning
         context.coordinator.renderer?.pomodoroProgress = Float(pomodoroProgress)
+        if isRunning && nsView.preferredFramesPerSecond != 60 {
+            nsView.preferredFramesPerSecond = 60
+        }
     }
 
     @MainActor

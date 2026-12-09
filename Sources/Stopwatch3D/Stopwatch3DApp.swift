@@ -137,6 +137,13 @@ private enum HeadlessExporter {
             includeYesterday: true
         )
 
+        let pausedModel = AppModel.makeDemoModel(
+            elapsed: 1122.6, // 00:18:42.6 (still & greyed out when paused)
+            isRunning: false,
+            populateRecords: true,
+            includeYesterday: true
+        )
+
         let multiPomodoroModel = AppModel.makeDemoModel(
             elapsed: 3255.2, // 00:54:15.2 (2 completed Pomodoros)
             isRunning: true,
@@ -162,6 +169,7 @@ private enum HeadlessExporter {
 
         let specs: [ShotSpec] = [
             ShotSpec(filename: "01-running.png", time: 14.5, sailDistance: 62.0, runningFactor: 1.0, model: runningModel),
+            ShotSpec(filename: "02-paused-still.png", time: 14.5, sailDistance: 62.0, runningFactor: 0.0, model: pausedModel),
             ShotSpec(filename: "02-pomodoro-multi.png", time: 23.0, sailDistance: 128.0, runningFactor: 1.0, model: multiPomodoroModel),
             ShotSpec(filename: "03-reset-assign.png", time: 18.2, sailDistance: 88.0, runningFactor: 0.0, model: resetModel),
             ShotSpec(filename: "04-records-editor.png", time: 20.5, sailDistance: 102.0, runningFactor: 0.0, model: recordsModel)

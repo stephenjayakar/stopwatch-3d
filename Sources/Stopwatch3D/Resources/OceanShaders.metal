@@ -49,6 +49,12 @@ inline float toonStep(float edge, float value) {
     return smoothstep(edge - w, edge + w, value);
 }
 
+inline float3 applyActiveColorState(float3 col, float running) {
+    float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
+    float3 greyed = float3(luma) * float3(0.84, 0.87, 0.91) * 0.78;
+    return mix(greyed, col, smoothstep(0.0, 1.0, running));
+}
+
 inline float3 skyHorizonColor(float pomodoroProgress) {
     float3 baseHorizon = float3(0.64, 0.92, 0.99);
     float3 warmHorizon = float3(0.84, 0.93, 0.89);
@@ -179,6 +185,7 @@ fragment float4 skyFragment(
     float3 worldPos = worldPt.xyz / worldPt.w;
     float3 rayDir = normalize(worldPos - frame.cameraPosAndTime.xyz);
     float3 col = evaluateSkyColor(rayDir, frame.sunDirAndPomodoro.xyz, frame.sunDirAndPomodoro.w);
+    col = applyActiveColorState(col, frame.sailAndMotion.y);
     return float4(col, 1.0);
 }
 
@@ -245,6 +252,7 @@ fragment float4 cloudFragment(
     float3 skyHorizon = skyHorizonColor(frame.sunDirAndPomodoro.w);
     float haze = smoothstep(105.0, 195.0, dist) * 0.55;
     col = mix(col, skyHorizon, haze);
+    col = applyActiveColorState(col, frame.sailAndMotion.y);
 
     return float4(col, 1.0);
 }
@@ -309,6 +317,7 @@ fragment float4 islandFragment(
     float3 fogColor = mix(float3(0.45, 0.84, 0.97), skyHorizonColor(frame.sunDirAndPomodoro.w), 0.65);
     float haze = smoothstep(55.0, 175.0, dist);
     float3 col = mix(shaded, fogColor, clamp(haze, 0.18, 0.92));
+    col = applyActiveColorState(col, frame.sailAndMotion.y);
 
     return float4(col, 1.0);
 }
@@ -396,7 +405,6 @@ fragment float4 oceanFragment(
     float3 V = normalize(frame.cameraPosAndTime.xyz - in.worldPos);
     float3 L = normalize(frame.sunDirAndPomodoro.xyz);
     float time = frame.cameraPosAndTime.w;
-    float running = frame.sailAndMotion.y;
     float warmth = smoothstep(0.45, 1.0, frame.sunDirAndPomodoro.w);
 
     float ndl = dot(N, L);
@@ -427,7 +435,7 @@ fragment float4 oceanFragment(
     float2 swirlWarp1 = float2(
         sin(basePeriodUV.y * 2.0 * PI * 14.0 + time * 0.85),
         cos(basePeriodUV.x * 2.0 * PI * 14.0 - time * 0.75)
-    ) * (0.011 + 0.004 * running);
+    ) * 0.014;
     float2 swirlWarp2 = float2(
         cos((basePeriodUV.x + basePeriodUV.y) * 2.0 * PI * 22.0 - time * 1.1),
         sin((basePeriodUV.x - basePeriodUV.y) * 2.0 * PI * 22.0 + time * 1.0)
@@ -450,7 +458,7 @@ fragment float4 oceanFragment(
     float webMask = clamp(max(webPrimary, webSecondary), 0.0, 1.0) * nearFade;
 
     // Bright frothy whitecaps where steep crests curl over.
-    float whitecapGate = toonStep(0.66, in.crestFactor + (0.14 - edge1) * 0.36 + running * 0.08);
+    float whitecapGate = toonStep(0.66, in.crestFactor + (0.14 - edge1) * 0.36 + 0.06);
     float whitecapMask = whitecapGate * (1.0 - smoothstep(65.0, 145.0, in.viewDist));
 
     float3 paleCyanFoam = float3(0.76, 0.97, 1.00);
@@ -471,6 +479,7 @@ fragment float4 oceanFragment(
     float fogFactor = smoothstep(frame.viewportAndFog.z, frame.viewportAndFog.w, in.viewDist);
     float3 horizon = skyHorizonColor(frame.sunDirAndPomodoro.w);
     water = mix(water, horizon, fogFactor);
+    water = applyActiveColorState(water, frame.sailAndMotion.y);
 
     return float4(water, 1.0);
 }
@@ -492,10 +501,9 @@ vertex RibbonOut ribbonVertex(
 ) {
     RibbonVertex v = vertices[vid];
     float t = frame.cameraPosAndTime.w;
-    float running = frame.sailAndMotion.y;
 
     float3 pos = v.position.xyz;
-    pos.y += sin(t * 2.2 + v.uvAndPhase.z + v.uvAndPhase.x * 5.0) * (0.18 + 0.14 * running);
+    pos.y += sin(t * 2.2 + v.uvAndPhase.z + v.uvAndPhase.x * 5.0) * 0.28;
     pos.x += cos(t * 1.6 + v.uvAndPhase.z) * 0.28;
 
     RibbonOut out;
@@ -512,17 +520,20 @@ fragment float4 ribbonFragment(
 ) {
     float t = frame.cameraPosAndTime.w;
     float running = frame.sailAndMotion.y;
+    float visibility = smoothstep(0.05, 0.65, running);
+    if (visibility <= 0.001) {
+        return float4(0.0);
+    }
 
     // Animated traveling bright streak moving along u from 0 -> 1 into the curl.
-    float speed = mix(0.22, 0.62, running);
-    float cycle = fract(t * speed + in.phase * 0.17);
+    float cycle = fract(t * 0.58 + in.phase * 0.17);
     float head = cycle * 1.45 - 0.15;
     float trail = smoothstep(head - 0.42, head - 0.08, in.uv.x) * (1.0 - smoothstep(head - 0.02, head + 0.08, in.uv.x));
 
     // Fade softly across ribbon edges (v = 0..1) and ends (u = 0..1).
     float across = sin(in.uv.y * PI);
     float ends = smoothstep(0.0, 0.08, in.uv.x) * (1.0 - smoothstep(0.92, 1.0, in.uv.x));
-    float alpha = trail * across * ends * mix(0.24, 0.78, running);
+    float alpha = trail * across * ends * 0.78 * visibility;
     alpha *= (1.0 - smoothstep(65.0, 115.0, in.viewDist));
 
     return float4(0.94, 0.99, 1.00, alpha);
@@ -550,8 +561,9 @@ vertex SprayOut sprayVertex(
     float t = frame.cameraPosAndTime.w;
     float running = frame.sailAndMotion.y;
     float sailOffsetZ = frame.sailAndMotion.x;
+    float visibility = smoothstep(0.05, 0.65, running);
 
-    float life = fract(t * inst.params.x * mix(0.45, 1.15, running) + inst.params.z);
+    float life = fract(t * inst.params.x * 1.05 + inst.params.z);
     float arc = 4.0 * life * (1.0 - life);
 
     float2 sampleXZ = float2(inst.originAndSeed.x, inst.originAndSeed.y - sailOffsetZ);
@@ -559,8 +571,8 @@ vertex SprayOut sprayVertex(
 
     float3 center = float3(
         inst.originAndSeed.x + inst.params.w * (life - 0.5),
-        max(0.25, wave.position.y) + arc * inst.params.y * mix(0.3, 1.15, running),
-        inst.originAndSeed.y + life * mix(1.0, 4.5, running)
+        max(0.25, wave.position.y) + arc * inst.params.y * 1.05,
+        inst.originAndSeed.y + life * 4.0
     );
 
     float3 camPos = frame.cameraPosAndTime.xyz;
@@ -575,7 +587,7 @@ vertex SprayOut sprayVertex(
     SprayOut out;
     out.clipPos = frame.viewProjectionMatrix * float4(worldPos, 1.0);
     out.localQuad = q;
-    out.alpha = sin(life * PI) * smoothstep(0.05, 0.35, wave.crestFactor) * mix(0.08, 0.72, running);
+    out.alpha = sin(life * PI) * smoothstep(0.05, 0.35, wave.crestFactor) * 0.72 * visibility;
     return out;
 }
 

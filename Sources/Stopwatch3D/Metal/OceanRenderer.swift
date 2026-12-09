@@ -52,8 +52,8 @@ final class OceanRenderer: NSObject, MTKViewDelegate {
 
     // Live animation state
     private var lastFrameTimestamp: CFTimeInterval?
-    private var animationTime: Float = 0
-    private var sailDistance: Double = 0
+    private var animationTime: Float = 14.5
+    private var sailDistance: Double = 62.0
     private var runningFactor: Float = 0
 
     var isRunning: Bool = false
@@ -220,11 +220,22 @@ final class OceanRenderer: NSObject, MTKViewDelegate {
         let dt = Float(min(max(rawDelta, 1.0 / 240.0), 0.05))
 
         let targetRun: Float = isRunning ? 1.0 : 0.0
-        runningFactor += (targetRun - runningFactor) * min(1.0, dt * 3.0)
+        runningFactor += (targetRun - runningFactor) * min(1.0, dt * 6.5)
+        if runningFactor < 0.002 && !isRunning {
+            runningFactor = 0.0
+        } else if runningFactor > 0.998 && isRunning {
+            runningFactor = 1.0
+        }
 
-        animationTime += dt * (0.85 + 0.55 * runningFactor)
-        let speed = 2.0 + 13.0 * Double(runningFactor)
-        sailDistance += speed * Double(dt)
+        if isRunning {
+            animationTime += dt * 1.35
+            sailDistance += 14.5 * Double(dt)
+        }
+
+        let targetFPS = (isRunning || runningFactor > 0.002) ? 60 : 15
+        if view.preferredFramesPerSecond != targetFPS {
+            view.preferredFramesPerSecond = targetFPS
+        }
 
         guard let renderPassDescriptor = view.currentRenderPassDescriptor,
               let drawable = view.currentDrawable,
@@ -395,8 +406,8 @@ final class OceanRenderer: NSObject, MTKViewDelegate {
         pomodoroProgress: Float
     ) -> FrameUniforms {
         let aspect = width / max(height, 1.0)
-        let bobY = sinf(time * 1.45) * (0.14 + 0.14 * runningFactor)
-        let roll = sinf(time * 0.92) * (0.006 + 0.012 * runningFactor)
+        let bobY = sinf(time * 1.45) * 0.22
+        let roll = sinf(time * 0.92) * 0.014
 
         let eye = SIMD3<Float>(0.0, 4.15 + bobY, 7.6)
         let center = SIMD3<Float>(0.0, 1.25 + bobY * 0.35, -24.0)
@@ -415,7 +426,7 @@ final class OceanRenderer: NSObject, MTKViewDelegate {
         let sunDir = simd_normalize(SIMD3<Float>(0.42, 0.34, -0.84))
         let wrappedSail = Float(sailDistance.truncatingRemainder(dividingBy: 256.0))
         let rawSailMod = Float(sailDistance.truncatingRemainder(dividingBy: 2048.0))
-        let waveAmpScale: Float = 0.85 + 0.25 * runningFactor
+        let waveAmpScale: Float = 1.05
 
         return FrameUniforms(
             viewProjectionMatrix: viewProj,
