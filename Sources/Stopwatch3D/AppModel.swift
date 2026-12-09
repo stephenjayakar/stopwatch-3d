@@ -23,6 +23,7 @@ final class AppModel {
     private let nowProvider: @Sendable () -> Date
 
     var displayedElapsed: TimeInterval
+    var displayedPomodoroElapsed: TimeInterval
     var isRunning: Bool
     var todayBestDuration: TimeInterval
     var activeModal: ActiveModal?
@@ -48,14 +49,16 @@ final class AppModel {
 
         let now = nowProvider()
         let initialElapsed = engine.elapsed(at: now)
+        let initialPomodoroElapsed = engine.pomodoroElapsed(at: now)
         let todayKey = LocalDayKey(date: now)
 
         self.displayedElapsed = initialElapsed
+        self.displayedPomodoroElapsed = initialPomodoroElapsed
         self.isRunning = engine.isRunning
         self.todayBestDuration = store.record(for: todayKey)?.duration ?? 0
         self.pomodoroSoundEnabled = engine.pomodoroSoundEnabled
         self.lastLiveSyncAt = now
-        self.previousElapsedForPomodoro = initialElapsed
+        self.previousElapsedForPomodoro = initialPomodoroElapsed
 
         if startTimer {
             let scheduled = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
@@ -77,7 +80,7 @@ final class AppModel {
     }
 
     var pomodoroState: PomodoroState {
-        PomodoroState(totalElapsed: displayedElapsed)
+        PomodoroState(totalElapsed: displayedPomodoroElapsed)
     }
 
     var sortedRecords: [DailyRecord] {
@@ -111,7 +114,6 @@ final class AppModel {
     func applySetTime(_ seconds: TimeInterval) {
         let current = nowProvider()
         engine.set(elapsed: seconds, at: current)
-        previousElapsedForPomodoro = seconds
         activeModal = nil
         refreshFromEngine(at: current)
         showToast("Timer set to \(TimeFormatting.formatHMS(seconds))", undoToken: nil)
@@ -122,7 +124,6 @@ final class AppModel {
         let action = engine.evaluateReset(at: current)
         switch action {
         case let .immediateReset(message, undoToken):
-            previousElapsedForPomodoro = engine.elapsed(at: current)
             refreshFromEngine(at: current)
             recordsRevision += 1
             showToast(message, undoToken: undoToken)
@@ -136,7 +137,6 @@ final class AppModel {
         let current = nowProvider()
         let undo = engine.completeReset(choice: choice, at: current)
         activeModal = nil
-        previousElapsedForPomodoro = 0
         refreshFromEngine(at: current)
         recordsRevision += 1
 
@@ -155,7 +155,6 @@ final class AppModel {
     func undoLastReset() {
         guard let undo = toast?.undoToken else { return }
         engine.undoReset(undo)
-        previousElapsedForPomodoro = engine.elapsed(at: nowProvider())
         refreshFromEngine(at: nowProvider())
         recordsRevision += 1
         showToast("Reset undone", undoToken: nil)
@@ -207,11 +206,13 @@ final class AppModel {
     private func tick() {
         let current = nowProvider()
         let elapsed = engine.elapsed(at: current)
+        let pomoElapsed = engine.pomodoroElapsed(at: current)
         displayedElapsed = elapsed
+        displayedPomodoroElapsed = pomoElapsed
         isRunning = engine.isRunning
 
         if engine.isRunning {
-            let state = PomodoroState(totalElapsed: elapsed)
+            let state = PomodoroState(totalElapsed: pomoElapsed)
             if state.justCompletedCycle(from: previousElapsedForPomodoro) {
                 pomodoroFlashToken += 1
                 if pomodoroSoundEnabled {
@@ -225,17 +226,20 @@ final class AppModel {
                 recordsRevision += 1
             }
         }
-        previousElapsedForPomodoro = elapsed
+        previousElapsedForPomodoro = pomoElapsed
     }
 
     private func refreshFromEngine(at current: Date) {
         displayedElapsed = engine.elapsed(at: current)
+        displayedPomodoroElapsed = engine.pomodoroElapsed(at: current)
+        previousElapsedForPomodoro = displayedPomodoroElapsed
         isRunning = engine.isRunning
         todayBestDuration = store.record(for: LocalDayKey(date: current))?.duration ?? 0
     }
 
     static func makeDemoModel(
         elapsed: TimeInterval,
+        pomodoroElapsed: TimeInterval? = nil,
         isRunning: Bool,
         populateRecords: Bool,
         includeYesterday: Bool,
@@ -277,6 +281,8 @@ final class AppModel {
         model.engine.set(elapsed: elapsed, at: fixedNow, calendar: calendar)
         if isRunning {
             model.engine.start(at: fixedNow, calendar: calendar)
+            let pomoTarget = pomodoroElapsed ?? elapsed
+            model.engine.overridePomodoroStartDate(fixedNow.addingTimeInterval(-pomoTarget))
         }
         model.refreshFromEngine(at: fixedNow)
         model.activeModal = modal

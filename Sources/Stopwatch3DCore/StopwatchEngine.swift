@@ -3,6 +3,7 @@ import Foundation
 public struct PersistedTimerState: Codable, Equatable, Sendable {
     public var accumulatedElapsed: TimeInterval
     public var runningStartDate: Date?
+    public var pomodoroRunStartDate: Date?
     public var sessionDayKey: LocalDayKey?
     public var priorRecordForSessionDay: DailyRecord?
     public var didAutoRecordIntoSessionDay: Bool
@@ -11,6 +12,7 @@ public struct PersistedTimerState: Codable, Equatable, Sendable {
     public init(
         accumulatedElapsed: TimeInterval = 0,
         runningStartDate: Date? = nil,
+        pomodoroRunStartDate: Date? = nil,
         sessionDayKey: LocalDayKey? = nil,
         priorRecordForSessionDay: DailyRecord? = nil,
         didAutoRecordIntoSessionDay: Bool = false,
@@ -18,10 +20,23 @@ public struct PersistedTimerState: Codable, Equatable, Sendable {
     ) {
         self.accumulatedElapsed = max(0, accumulatedElapsed)
         self.runningStartDate = runningStartDate
+        self.pomodoroRunStartDate = pomodoroRunStartDate
         self.sessionDayKey = sessionDayKey
         self.priorRecordForSessionDay = priorRecordForSessionDay
         self.didAutoRecordIntoSessionDay = didAutoRecordIntoSessionDay
         self.pomodoroSoundEnabled = pomodoroSoundEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let accumulated = try container.decode(TimeInterval.self, forKey: .accumulatedElapsed)
+        self.accumulatedElapsed = max(0, accumulated)
+        self.runningStartDate = try container.decodeIfPresent(Date.self, forKey: .runningStartDate)
+        self.pomodoroRunStartDate = try container.decodeIfPresent(Date.self, forKey: .pomodoroRunStartDate)
+        self.sessionDayKey = try container.decodeIfPresent(LocalDayKey.self, forKey: .sessionDayKey)
+        self.priorRecordForSessionDay = try container.decodeIfPresent(DailyRecord.self, forKey: .priorRecordForSessionDay)
+        self.didAutoRecordIntoSessionDay = try container.decodeIfPresent(Bool.self, forKey: .didAutoRecordIntoSessionDay) ?? false
+        self.pomodoroSoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .pomodoroSoundEnabled) ?? true
     }
 }
 
@@ -83,6 +98,7 @@ public final class StopwatchEngine {
 
     public private(set) var accumulatedElapsed: TimeInterval = 0
     public private(set) var runningStartDate: Date?
+    public private(set) var pomodoroRunStartDate: Date?
     public private(set) var sessionDayKey: LocalDayKey?
     public private(set) var priorRecordForSessionDay: DailyRecord?
     public private(set) var didAutoRecordIntoSessionDay: Bool = false
@@ -110,6 +126,13 @@ public final class StopwatchEngine {
         return max(0, accumulatedElapsed + max(0, now.timeIntervalSince(start)))
     }
 
+    public func pomodoroElapsed(at now: Date = Date()) -> TimeInterval {
+        guard runningStartDate != nil, let pomoStart = pomodoroRunStartDate else {
+            return 0
+        }
+        return max(0, now.timeIntervalSince(pomoStart))
+    }
+
     public func start(at now: Date = Date(), calendar: Calendar = .current) {
         guard runningStartDate == nil else { return }
         if sessionDayKey == nil {
@@ -119,6 +142,7 @@ public final class StopwatchEngine {
             didAutoRecordIntoSessionDay = false
         }
         runningStartDate = now
+        pomodoroRunStartDate = now
         saveState()
     }
 
@@ -127,6 +151,7 @@ public final class StopwatchEngine {
         let total = max(0, accumulatedElapsed + max(0, now.timeIntervalSince(start)))
         accumulatedElapsed = total
         runningStartDate = nil
+        pomodoroRunStartDate = nil
 
         let targetDay = sessionDayKey ?? LocalDayKey(date: now, calendar: calendar)
         if sessionDayKey == nil {
@@ -153,6 +178,11 @@ public final class StopwatchEngine {
         accumulatedElapsed = clamped
         if runningStartDate != nil {
             runningStartDate = now
+            if clamped == 0 {
+                pomodoroRunStartDate = now
+            }
+        } else {
+            pomodoroRunStartDate = nil
         }
 
         if clamped > 0 {
@@ -165,6 +195,11 @@ public final class StopwatchEngine {
             priorRecordForSessionDay = nil
             didAutoRecordIntoSessionDay = false
         }
+        saveState()
+    }
+
+    public func overridePomodoroStartDate(_ date: Date?) {
+        pomodoroRunStartDate = date
         saveState()
     }
 
@@ -192,6 +227,7 @@ public final class StopwatchEngine {
         if current <= 0.001 {
             accumulatedElapsed = 0
             runningStartDate = nil
+            pomodoroRunStartDate = nil
             sessionDayKey = nil
             priorRecordForSessionDay = nil
             didAutoRecordIntoSessionDay = false
@@ -303,6 +339,7 @@ public final class StopwatchEngine {
         store.restoreSnapshot(snapshot.recordsSnapshot)
         accumulatedElapsed = snapshot.timerState.accumulatedElapsed
         runningStartDate = snapshot.timerState.runningStartDate
+        pomodoroRunStartDate = snapshot.timerState.pomodoroRunStartDate
         sessionDayKey = snapshot.timerState.sessionDayKey
         priorRecordForSessionDay = snapshot.timerState.priorRecordForSessionDay
         didAutoRecordIntoSessionDay = snapshot.timerState.didAutoRecordIntoSessionDay
@@ -322,6 +359,7 @@ public final class StopwatchEngine {
         if let start = runningStartDate {
             accumulatedElapsed = max(0, accumulatedElapsed + max(0, now.timeIntervalSince(start)))
             runningStartDate = nil
+            pomodoroRunStartDate = nil
             saveState()
         }
     }
@@ -346,6 +384,7 @@ public final class StopwatchEngine {
         let timerSnapshot = PersistedTimerState(
             accumulatedElapsed: elapsed(at: now),
             runningStartDate: nil,
+            pomodoroRunStartDate: nil,
             sessionDayKey: sessionDayKey,
             priorRecordForSessionDay: priorRecordForSessionDay,
             didAutoRecordIntoSessionDay: didAutoRecordIntoSessionDay,
@@ -360,6 +399,7 @@ public final class StopwatchEngine {
     private func clearTimerState() {
         accumulatedElapsed = 0
         runningStartDate = nil
+        pomodoroRunStartDate = nil
         sessionDayKey = nil
         priorRecordForSessionDay = nil
         didAutoRecordIntoSessionDay = false
@@ -377,6 +417,7 @@ public final class StopwatchEngine {
             let state = try decoder.decode(PersistedTimerState.self, from: data)
             self.accumulatedElapsed = max(0, state.accumulatedElapsed)
             self.runningStartDate = state.runningStartDate
+            self.pomodoroRunStartDate = state.pomodoroRunStartDate
             self.sessionDayKey = state.sessionDayKey
             self.priorRecordForSessionDay = state.priorRecordForSessionDay
             self.didAutoRecordIntoSessionDay = state.didAutoRecordIntoSessionDay
@@ -394,6 +435,7 @@ public final class StopwatchEngine {
             let state = PersistedTimerState(
                 accumulatedElapsed: accumulatedElapsed,
                 runningStartDate: runningStartDate,
+                pomodoroRunStartDate: pomodoroRunStartDate,
                 sessionDayKey: sessionDayKey,
                 priorRecordForSessionDay: priorRecordForSessionDay,
                 didAutoRecordIntoSessionDay: didAutoRecordIntoSessionDay,

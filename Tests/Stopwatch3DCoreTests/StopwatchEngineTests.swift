@@ -163,4 +163,49 @@ struct StopwatchEngineTests {
         #expect(store.record(for: today)?.note == "Earlier")
         #expect(engine.elapsed(at: t1) == 0)
     }
+
+    @Test("Pausing resets Pomodoro elapsed while preserving cumulative stopwatch time")
+    func pauseResetsPomodoroElapsed() throws {
+        let cal = makeCalendar()
+        let store = RecordStore(fileURL: nil)
+        let engine = StopwatchEngine(store: store, stateURL: nil)
+
+        let t0 = date("2026-12-09", hour: 9)
+        #expect(engine.pomodoroElapsed(at: t0) == 0)
+
+        engine.start(at: t0, calendar: cal)
+        let t1 = t0.addingTimeInterval(900) // 15m into run
+        #expect(engine.elapsed(at: t1) == 900)
+        #expect(engine.pomodoroElapsed(at: t1) == 900)
+
+        // Pausing immediately resets Pomodoro elapsed to 0 while keeping cumulative stopwatch time.
+        engine.pause(at: t1, calendar: cal)
+        #expect(engine.elapsed(at: t1) == 900)
+        #expect(engine.pomodoroElapsed(at: t1) == 0)
+
+        // Setting time while paused keeps Pomodoro elapsed at 0.
+        engine.set(elapsed: 1200, at: t1.addingTimeInterval(60), calendar: cal)
+        #expect(engine.elapsed(at: t1.addingTimeInterval(60)) == 1200)
+        #expect(engine.pomodoroElapsed(at: t1.addingTimeInterval(60)) == 0)
+
+        // Resuming starts a fresh Pomodoro run from 0 while main timer keeps counting from 1200.
+        let t2 = t1.addingTimeInterval(120)
+        engine.start(at: t2, calendar: cal)
+        let t3 = t2.addingTimeInterval(300) // +5m
+        #expect(engine.elapsed(at: t3) == 1500)
+        #expect(engine.pomodoroElapsed(at: t3) == 300)
+
+        // Legacy PersistedTimerState JSON without pomodoroRunStartDate decodes cleanly.
+        let legacyJSON = """
+        {
+          "accumulatedElapsed": 600,
+          "didAutoRecordIntoSessionDay": false
+        }
+        """
+        let decoder = JSONDecoder()
+        let decoded = try decoder.decode(PersistedTimerState.self, from: Data(legacyJSON.utf8))
+        #expect(decoded.accumulatedElapsed == 600)
+        #expect(decoded.pomodoroRunStartDate == nil)
+        #expect(decoded.pomodoroSoundEnabled == true)
+    }
 }

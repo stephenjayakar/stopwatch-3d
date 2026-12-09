@@ -5,7 +5,7 @@ A native macOS stopwatch written in **Swift + Metal**, featuring a Wind Waker-in
 ## Features
 
 - **Wind Waker 3D Metal Ocean**: Periodic 6-wave Gerstner ocean with cel-shaded cerulean swells, swirling Voronoi cellular foam webbing, whitecaps, drifting 3D cumulus clouds, distant Great Sea islands, ringed sun, and curled wind ribbons that rush faster while sailing.
-- **25-Minute Pomodoro Bar**: Live bottom progress bar tracking 25-minute focus blocks, completed Pomodoro counters, remaining cycle time, and an optional completion chime.
+- **25-Minute Pomodoro Bar**: Live bottom progress bar tracking 25-minute focus blocks per uninterrupted run (automatically resetting whenever paused), completed Pomodoro counters, remaining cycle time, and an optional completion chime.
 - **Per-Day Max Record Tracking**: Automatically keeps the maximum recorded duration for each calendar day.
 - **Smart Reset & Previous-Day Assignment**: Pressing `R` checks whether yesterday already has a record — if not (or if a session carried over from yesterday and beats it), it prompts you to assign the recorded time to **Yesterday** or **Today** (or discard) without polluting today's max, with one-click Undo.
 - **Record Viewer & Editor**: View stats (days logged, all-time best, 7-day average, streak), inspect the last 14 days at a glance, and add, edit, move, or delete any day's record and note.
